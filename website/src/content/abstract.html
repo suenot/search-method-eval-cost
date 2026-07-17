@@ -1,0 +1,32 @@
+<p>Which hyperparameter search method is best &mdash; dumb high-throughput sampling
+(random, scrambled Sobol) or a smart sample-efficient sequential sampler (the
+TPE / CMA-ES / ASHA family) &mdash; is usually argued as a property of the
+algorithm. We show, on a seeded synthetic multimodal objective, that it is
+instead a property of one external number: the cost of a single evaluation. A
+smart sequential sampler pays a fixed per-suggestion <em>ask/tell tax</em> for its
+modeling; a dumb sampler emits a point for almost nothing. Under a fixed
+wall-clock budget, the number of evaluations a method affords is exactly
+<span class="math inline">n_{\mathrm{evals}}=\lfloor B/(\mathrm{tax}+\mathrm{eval\ cost})\rfloor</span>,
+so the tax is divided against the eval cost. When one evaluation is cheap
+(<span class="math inline">10^{-4}</span> s), the smart sampler's tax throttles its
+throughput <span class="math inline">59.8\times</span> (<span class="math inline">164</span> vs
+<span class="math inline">9{,}804</span> evals/s), letting it afford only
+<span class="math inline">24{,}590</span> evaluations against the dumb samplers'
+<span class="math inline">1.47</span> million; breadth wins and mean regret is
+<span class="math inline">0.0083</span> for random and <span class="math inline">0.0112</span> for
+Sobol versus <span class="math inline">0.0535</span> for the sequential sampler. When
+one evaluation is expensive (<span class="math inline">10^{0}</span> s), the tax is a
+rounding error, all methods afford the same <span class="math inline">149</span>
+evaluations, and sample-efficiency wins: mean regret is <span class="math inline">0.104</span>
+for the sequential sampler versus <span class="math inline">0.284</span> (random) and
+<span class="math inline">0.230</span> (Sobol). The ranking inverts monotonically, and
+we locate the finite crossover eval-cost at <span class="math inline">0.122</span> s/eval
+(bracketed by the grid points <span class="math inline">0.10</span> and
+<span class="math inline">0.147</span> s/eval). We state plainly that the timing is
+<em>modeled</em>: the tax and eval cost are fixed seconds and
+<span class="math inline">n_{\mathrm{evals}}</span> is computed from them, so every
+curve is seed-stable and machine-independent; a real <code>perf_counter</code>
+measurement is recorded as a labelled, non-load-bearing plausibility check only. The
+modeled tax stands in for the real KDE/covariance/pruner overhead an in-loop smart
+sampler pays. This study accompanies a <a href="https://marketmaker.cc">marketmaker.cc</a>
+blog post.</p>

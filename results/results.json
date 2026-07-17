@@ -1,0 +1,739 @@
+{
+  "meta": {
+    "seed": 0,
+    "quick": false,
+    "python": "3.12.3",
+    "numpy": "2.5.1",
+    "wall_clock_budget_s": 150.0,
+    "ask_tell_tax_s": {
+      "random": 2e-06,
+      "sobol": 3e-06,
+      "sequential": 0.006
+    },
+    "objective": {
+      "kind": "synthetic_noisy_multimodal_2d",
+      "dim": 2,
+      "x_star": [
+        0.62,
+        0.41
+      ],
+      "f_star": 1.0376369398443122,
+      "noise_std": 0.03,
+      "description": "quadratic bowl + a global Gaussian peak at x_star + a lattice of deceptive Gaussian bumps; higher is better; per-eval noise is deterministic in the query point so the experiment is seed-stable"
+    },
+    "samplers": {
+      "random": "uniform-random (dumb, high-throughput)",
+      "sobol": "scrambled Sobol / QMC (dumb, low-discrepancy)",
+      "sequential": "model-based sequential: Sobol warm-up then contracting Gaussian exploitation of the best basin (smart, sample-efficient)"
+    },
+    "timing_model": {
+      "formula": "n_evals = floor(wall_clock_budget_s / (ask_tell_tax_s + eval_cost_s))",
+      "modeled": "ask/tell tax per method and per-eval cost are MODELED in seconds; wall-clock is bookkeeping built from them, not read from a real clock -- so curves are seed-stable and machine-independent",
+      "measured": "meta.measured_timing_sanity is the ONLY measured wall-clock; it is a labelled plausibility check and does not feed the crossover curves"
+    },
+    "note": "Fully synthetic, deterministic reproduction of the eval-cost crossover: cheap eval -> dumb random/Sobol afford more evals and win on throughput; expensive eval -> the smart sequential sampler's sample-efficiency wins on regret. The crossover eval-cost is where smart overtakes dumb.",
+    "config": {
+      "eval_costs_s": [
+        0.0001,
+        0.0001467799267622069,
+        0.00021544346900318845,
+        0.00031622776601683794,
+        0.00046415888336127773,
+        0.0006812920690579609,
+        0.001,
+        0.0014677992676220691,
+        0.002154434690031882,
+        0.0031622776601683794,
+        0.004641588833612777,
+        0.006812920690579608,
+        0.01,
+        0.01467799267622069,
+        0.021544346900318822,
+        0.03162277660168379,
+        0.046415888336127774,
+        0.06812920690579609,
+        0.1,
+        0.1467799267622069,
+        0.21544346900318823,
+        0.31622776601683794,
+        0.46415888336127775,
+        0.6812920690579608,
+        1.0
+      ],
+      "n_seeds": 12,
+      "max_evals": 4000000
+    }
+  },
+  "throughput": {
+    "cheap_eval_cost_s": 0.0001,
+    "expensive_eval_cost_s": 1.0,
+    "per_method": {
+      "random": {
+        "ask_tell_tax_s": 2e-06,
+        "throughput_at_cheap_eval": 9803.921568627451,
+        "throughput_at_expensive_eval": 0.999998000004,
+        "evals_at_cheap_eval": 1470588,
+        "evals_at_expensive_eval": 149
+      },
+      "sobol": {
+        "ask_tell_tax_s": 3e-06,
+        "throughput_at_cheap_eval": 9708.73786407767,
+        "throughput_at_expensive_eval": 0.999997000009,
+        "evals_at_cheap_eval": 1456310,
+        "evals_at_expensive_eval": 149
+      },
+      "sequential": {
+        "ask_tell_tax_s": 0.006,
+        "throughput_at_cheap_eval": 163.93442622950818,
+        "throughput_at_expensive_eval": 0.9940357852882704,
+        "evals_at_cheap_eval": 24590,
+        "evals_at_expensive_eval": 149
+      }
+    }
+  },
+  "regret_curves": {
+    "random": [
+      {
+        "eval_cost_s": 0.0001,
+        "mean_regret": 0.008284028035748958,
+        "std_regret": 0.008794416256068967,
+        "median_regret": 0.005291437174962277,
+        "mean_evals": 1470588.0,
+        "throughput_evals_per_s": 9803.921568627451
+      },
+      {
+        "eval_cost_s": 0.0001467799267622069,
+        "mean_regret": 0.009575403426573944,
+        "std_regret": 0.00972358653151947,
+        "median_regret": 0.005291437174962277,
+        "mean_evals": 1008200.0,
+        "throughput_evals_per_s": 6721.3368211848065
+      },
+      {
+        "eval_cost_s": 0.00021544346900318845,
+        "mean_regret": 0.008405238334599219,
+        "std_regret": 0.008671633606293047,
+        "median_regret": 0.005291437174962277,
+        "mean_evals": 689834.0,
+        "throughput_evals_per_s": 4598.896460694971
+      },
+      {
+        "eval_cost_s": 0.00031622776601683794,
+        "mean_regret": 0.006273743406186712,
+        "std_regret": 0.007049945475811705,
+        "median_regret": 0.003315382946023071,
+        "mean_evals": 471360.0,
+        "throughput_evals_per_s": 3142.4033563026314
+      },
+      {
+        "eval_cost_s": 0.00046415888336127773,
+        "mean_regret": 0.009183818804503197,
+        "std_regret": 0.007362810983537519,
+        "median_regret": 0.006650514034092447,
+        "mean_evals": 321778.0,
+        "throughput_evals_per_s": 2145.1913407493516
+      },
+      {
+        "eval_cost_s": 0.0006812920690579609,
+        "mean_regret": 0.009649275010814307,
+        "std_regret": 0.00803529272549805,
+        "median_regret": 0.00666277188272868,
+        "mean_evals": 219525.0,
+        "throughput_evals_per_s": 1463.5030103286242
+      },
+      {
+        "eval_cost_s": 0.001,
+        "mean_regret": 0.00916297023824523,
+        "std_regret": 0.007882336593238363,
+        "median_regret": 0.009325388310923222,
+        "mean_evals": 149700.0,
+        "throughput_evals_per_s": 998.003992015968
+      },
+      {
+        "eval_cost_s": 0.0014677992676220691,
+        "mean_regret": 0.007238727328264749,
+        "std_regret": 0.007450003802631053,
+        "median_regret": 0.00666277188272868,
+        "mean_evals": 102054.0,
+        "throughput_evals_per_s": 680.3650144811005
+      },
+      {
+        "eval_cost_s": 0.002154434690031882,
+        "mean_regret": 0.005346048294350943,
+        "std_regret": 0.0063810325095294725,
+        "median_regret": 0.003520047363951062,
+        "mean_evals": 69559.0,
+        "throughput_evals_per_s": 463.72839605228916
+      },
+      {
+        "eval_cost_s": 0.0031622776601683794,
+        "mean_regret": 0.009550548770220232,
+        "std_regret": 0.00967253567084752,
+        "median_regret": 0.00666277188272868,
+        "mean_evals": 47404.0,
+        "throughput_evals_per_s": 316.0278924279949
+      },
+      {
+        "eval_cost_s": 0.004641588833612777,
+        "mean_regret": 0.008543092843655639,
+        "std_regret": 0.012506923773110195,
+        "median_regret": 0.0021604353275151977,
+        "mean_evals": 32302.0,
+        "throughput_evals_per_s": 215.35067720928814
+      },
+      {
+        "eval_cost_s": 0.006812920690579608,
+        "mean_regret": 0.00572980509788773,
+        "std_regret": 0.009106834234836854,
+        "median_regret": 0.0021604353275151977,
+        "mean_evals": 22010.0,
+        "throughput_evals_per_s": 146.73685071380487
+      },
+      {
+        "eval_cost_s": 0.01,
+        "mean_regret": 0.010123430842277579,
+        "std_regret": 0.01885261754427297,
+        "median_regret": 0.0020520932980857554,
+        "mean_evals": 14997.0,
+        "throughput_evals_per_s": 99.98000399920015
+      },
+      {
+        "eval_cost_s": 0.01467799267622069,
+        "mean_regret": 0.01122671216608892,
+        "std_regret": 0.016362456085775908,
+        "median_regret": 0.002730787608779872,
+        "mean_evals": 10217.0,
+        "throughput_evals_per_s": 68.11992499286767
+      },
+      {
+        "eval_cost_s": 0.021544346900318822,
+        "mean_regret": 0.011610132175552346,
+        "std_regret": 0.0173994731171516,
+        "median_regret": 0.004300910100497157,
+        "mean_evals": 6961.0,
+        "throughput_evals_per_s": 46.41157986671063
+      },
+      {
+        "eval_cost_s": 0.03162277660168379,
+        "mean_regret": 0.016295212204773802,
+        "std_regret": 0.018717462237851944,
+        "median_regret": 0.010371940297350668,
+        "mean_evals": 4743.0,
+        "throughput_evals_per_s": 31.6207767281669
+      },
+      {
+        "eval_cost_s": 0.046415888336127774,
+        "mean_regret": 0.018493820988555277,
+        "std_regret": 0.018358625151773438,
+        "median_regret": 0.01494056841649527,
+        "mean_evals": 3231.0,
+        "throughput_evals_per_s": 21.543418622550398
+      },
+      {
+        "eval_cost_s": 0.06812920690579609,
+        "mean_regret": 0.03250803621582432,
+        "std_regret": 0.031700454915440074,
+        "median_regret": 0.03197937396266093,
+        "mean_evals": 2201.0,
+        "throughput_evals_per_s": 14.677561801931436
+      },
+      {
+        "eval_cost_s": 0.1,
+        "mean_regret": 0.041268972083844994,
+        "std_regret": 0.04614303274982174,
+        "median_regret": 0.029388929968222177,
+        "mean_evals": 1499.0,
+        "throughput_evals_per_s": 9.999800003999919
+      },
+      {
+        "eval_cost_s": 0.1467799267622069,
+        "mean_regret": 0.06149277297141664,
+        "std_regret": 0.05286303844397375,
+        "median_regret": 0.045242037241465305,
+        "mean_evals": 1021.0,
+        "throughput_evals_per_s": 6.812827860067836
+      },
+      {
+        "eval_cost_s": 0.21544346900318823,
+        "mean_regret": 0.0632639964337392,
+        "std_regret": 0.05190286988862657,
+        "median_regret": 0.04839678151710319,
+        "mean_evals": 696.0,
+        "throughput_evals_per_s": 4.641545745318978
+      },
+      {
+        "eval_cost_s": 0.31622776601683794,
+        "mean_regret": 0.08725231095714032,
+        "std_regret": 0.07007355144841593,
+        "median_regret": 0.06578179594457123,
+        "mean_evals": 474.0,
+        "throughput_evals_per_s": 3.1622576602948693
+      },
+      {
+        "eval_cost_s": 0.46415888336127775,
+        "mean_regret": 0.14716614909007517,
+        "std_regret": 0.113853299556884,
+        "median_regret": 0.11625458324931448,
+        "mean_evals": 323.0,
+        "throughput_evals_per_s": 2.154425406894217
+      },
+      {
+        "eval_cost_s": 0.6812920690579608,
+        "mean_regret": 0.21400736191566885,
+        "std_regret": 0.1120863137279688,
+        "median_regret": 0.21364593374212565,
+        "mean_evals": 220.0,
+        "throughput_evals_per_s": 1.4677949587653396
+      },
+      {
+        "eval_cost_s": 1.0,
+        "mean_regret": 0.28369961086865086,
+        "std_regret": 0.1317267941303258,
+        "median_regret": 0.2536019897772892,
+        "mean_evals": 149.0,
+        "throughput_evals_per_s": 0.999998000004
+      }
+    ],
+    "sobol": [
+      {
+        "eval_cost_s": 0.0001,
+        "mean_regret": 0.011229742139796162,
+        "std_regret": 0.01519092822683076,
+        "median_regret": 0.005525153688192952,
+        "mean_evals": 1456310.0,
+        "throughput_evals_per_s": 9708.73786407767
+      },
+      {
+        "eval_cost_s": 0.0001467799267622069,
+        "mean_regret": 0.012891342914173412,
+        "std_regret": 0.015922801929083043,
+        "median_regret": 0.006851790297519256,
+        "mean_evals": 1001469.0,
+        "throughput_evals_per_s": 6676.462070832874
+      },
+      {
+        "eval_cost_s": 0.00021544346900318845,
+        "mean_regret": 0.01023040692794038,
+        "std_regret": 0.01599603184382756,
+        "median_regret": 0.0031320966330419253,
+        "mean_evals": 686676.0,
+        "throughput_evals_per_s": 4577.843432734552
+      },
+      {
+        "eval_cost_s": 0.00031622776601683794,
+        "mean_regret": 0.010856753917245443,
+        "std_regret": 0.014566700536244107,
+        "median_regret": 0.00511579626885561,
+        "mean_evals": 469883.0,
+        "throughput_evals_per_s": 3132.5595905315267
+      },
+      {
+        "eval_cost_s": 0.00046415888336127773,
+        "mean_regret": 0.011640630282100736,
+        "std_regret": 0.013621873471662996,
+        "median_regret": 0.008866909694662861,
+        "mean_evals": 321089.0,
+        "throughput_evals_per_s": 2140.599345569223
+      },
+      {
+        "eval_cost_s": 0.0006812920690579609,
+        "mean_regret": 0.016269647478526966,
+        "std_regret": 0.015920888687528157,
+        "median_regret": 0.010842315899201704,
+        "mean_evals": 219204.0,
+        "throughput_evals_per_s": 1461.364299277445
+      },
+      {
+        "eval_cost_s": 0.001,
+        "mean_regret": 0.01554361733672216,
+        "std_regret": 0.014213025674973859,
+        "median_regret": 0.012873439450175383,
+        "mean_evals": 149551.0,
+        "throughput_evals_per_s": 997.0089730807578
+      },
+      {
+        "eval_cost_s": 0.0014677992676220691,
+        "mean_regret": 0.01041494118864722,
+        "std_regret": 0.00861560559311484,
+        "median_regret": 0.011155352687108877,
+        "mean_evals": 101985.0,
+        "throughput_evals_per_s": 679.902432652663
+      },
+      {
+        "eval_cost_s": 0.002154434690031882,
+        "mean_regret": 0.010527278423358452,
+        "std_regret": 0.008311181765019026,
+        "median_regret": 0.011064445922142951,
+        "mean_evals": 69527.0,
+        "throughput_evals_per_s": 463.51345170278233
+      },
+      {
+        "eval_cost_s": 0.0031622776601683794,
+        "mean_regret": 0.0119952365028456,
+        "std_regret": 0.008169425839825535,
+        "median_regret": 0.01303606641472721,
+        "mean_evals": 47389.0,
+        "throughput_evals_per_s": 315.92805035208323
+      },
+      {
+        "eval_cost_s": 0.004641588833612777,
+        "mean_regret": 0.011069059885219409,
+        "std_regret": 0.0065077327814048215,
+        "median_regret": 0.01303606641472721,
+        "mean_evals": 32295.0,
+        "throughput_evals_per_s": 215.3043112800479
+      },
+      {
+        "eval_cost_s": 0.006812920690579608,
+        "mean_regret": 0.013412941918742816,
+        "std_regret": 0.00965994994795146,
+        "median_regret": 0.01303606641472721,
+        "mean_evals": 22007.0,
+        "throughput_evals_per_s": 146.71532216947824
+      },
+      {
+        "eval_cost_s": 0.01,
+        "mean_regret": 0.01567532638546082,
+        "std_regret": 0.013356880157913859,
+        "median_regret": 0.01303606641472721,
+        "mean_evals": 14995.0,
+        "throughput_evals_per_s": 99.97000899730081
+      },
+      {
+        "eval_cost_s": 0.01467799267622069,
+        "mean_regret": 0.01608035702412297,
+        "std_regret": 0.01339327870121975,
+        "median_regret": 0.012516115461958854,
+        "mean_evals": 10217.0,
+        "throughput_evals_per_s": 68.11528498476363
+      },
+      {
+        "eval_cost_s": 0.021544346900318822,
+        "mean_regret": 0.013367000072908355,
+        "std_regret": 0.01449816726856917,
+        "median_regret": 0.010653246491198032,
+        "mean_evals": 6961.0,
+        "throughput_evals_per_s": 46.409425931932425
+      },
+      {
+        "eval_cost_s": 0.03162277660168379,
+        "mean_regret": 0.018237911499263505,
+        "std_regret": 0.01777779024458054,
+        "median_regret": 0.012990528132720391,
+        "mean_evals": 4742.0,
+        "throughput_evals_per_s": 31.619776886261786
+      },
+      {
+        "eval_cost_s": 0.046415888336127774,
+        "mean_regret": 0.023867400105214754,
+        "std_regret": 0.018537636955319514,
+        "median_regret": 0.019095925827337212,
+        "mean_evals": 3231.0,
+        "throughput_evals_per_s": 21.54295451366294
+      },
+      {
+        "eval_cost_s": 0.06812920690579609,
+        "mean_regret": 0.028877802721014645,
+        "std_regret": 0.02111293129931785,
+        "median_regret": 0.0269437953972258,
+        "mean_evals": 2201.0,
+        "throughput_evals_per_s": 14.67734637427294
+      },
+      {
+        "eval_cost_s": 0.1,
+        "mean_regret": 0.04461402715384969,
+        "std_regret": 0.035883076861887,
+        "median_regret": 0.04603069756295025,
+        "mean_evals": 1499.0,
+        "throughput_evals_per_s": 9.99970000899973
+      },
+      {
+        "eval_cost_s": 0.1467799267622069,
+        "mean_regret": 0.08062308842523241,
+        "std_regret": 0.04723071447567922,
+        "median_regret": 0.06140293725274898,
+        "mean_evals": 1021.0,
+        "throughput_evals_per_s": 6.8127814457605975
+      },
+      {
+        "eval_cost_s": 0.21544346900318823,
+        "mean_regret": 0.08172404750173852,
+        "std_regret": 0.04869370929215831,
+        "median_regret": 0.06053485220746596,
+        "mean_evals": 696.0,
+        "throughput_evals_per_s": 4.641524201472069
+      },
+      {
+        "eval_cost_s": 0.31622776601683794,
+        "mean_regret": 0.0935112745228927,
+        "std_regret": 0.05522416734656482,
+        "median_regret": 0.10054390483791309,
+        "mean_evals": 474.0,
+        "throughput_evals_per_s": 3.162247660452982
+      },
+      {
+        "eval_cost_s": 0.46415888336127775,
+        "mean_regret": 0.13730797532387498,
+        "std_regret": 0.07259037631617914,
+        "median_regret": 0.1324926273818942,
+        "mean_evals": 323.0,
+        "throughput_evals_per_s": 2.154420765355383
+      },
+      {
+        "eval_cost_s": 0.6812920690579608,
+        "mean_regret": 0.16132364470738583,
+        "std_regret": 0.08029512438186681,
+        "median_regret": 0.15895809885817613,
+        "mean_evals": 220.0,
+        "throughput_evals_per_s": 1.467792804346461
+      },
+      {
+        "eval_cost_s": 1.0,
+        "mean_regret": 0.23028824501193024,
+        "std_regret": 0.11746584578762577,
+        "median_regret": 0.19821471531063573,
+        "mean_evals": 149.0,
+        "throughput_evals_per_s": 0.999997000009
+      }
+    ],
+    "sequential": [
+      {
+        "eval_cost_s": 0.0001,
+        "mean_regret": 0.05350824872966864,
+        "std_regret": 0.1433515735451501,
+        "median_regret": 0.007339887552548219,
+        "mean_evals": 24590.0,
+        "throughput_evals_per_s": 163.93442622950818
+      },
+      {
+        "eval_cost_s": 0.0001467799267622069,
+        "mean_regret": 0.05350824872966864,
+        "std_regret": 0.1433515735451501,
+        "median_regret": 0.007339887552548219,
+        "mean_evals": 24403.0,
+        "throughput_evals_per_s": 162.68680706236808
+      },
+      {
+        "eval_cost_s": 0.00021544346900318845,
+        "mean_regret": 0.05350824872966864,
+        "std_regret": 0.1433515735451501,
+        "median_regret": 0.007339887552548219,
+        "mean_evals": 24133.0,
+        "throughput_evals_per_s": 160.88956564194712
+      },
+      {
+        "eval_cost_s": 0.00031622776601683794,
+        "mean_regret": 0.05350824872966864,
+        "std_regret": 0.1433515735451501,
+        "median_regret": 0.007339887552548219,
+        "mean_evals": 23748.0,
+        "throughput_evals_per_s": 158.3223463505059
+      },
+      {
+        "eval_cost_s": 0.00046415888336127773,
+        "mean_regret": 0.05350824872966864,
+        "std_regret": 0.1433515735451501,
+        "median_regret": 0.007339887552548219,
+        "mean_evals": 23204.0,
+        "throughput_evals_per_s": 154.69916783357485
+      },
+      {
+        "eval_cost_s": 0.0006812920690579609,
+        "mean_regret": 0.053823758095922915,
+        "std_regret": 0.14325374804783791,
+        "median_regret": 0.008764022126672266,
+        "mean_evals": 22450.0,
+        "throughput_evals_per_s": 149.67164878648936
+      },
+      {
+        "eval_cost_s": 0.001,
+        "mean_regret": 0.053811738911652716,
+        "std_regret": 0.14325788950718465,
+        "median_regret": 0.008764022126672266,
+        "mean_evals": 21428.0,
+        "throughput_evals_per_s": 142.85714285714286
+      },
+      {
+        "eval_cost_s": 0.0014677992676220691,
+        "mean_regret": 0.053811738911652716,
+        "std_regret": 0.14325788950718465,
+        "median_regret": 0.008764022126672266,
+        "mean_evals": 20086.0,
+        "throughput_evals_per_s": 133.90825920236935
+      },
+      {
+        "eval_cost_s": 0.002154434690031882,
+        "mean_regret": 0.053811738911652716,
+        "std_regret": 0.14325788950718465,
+        "median_regret": 0.008764022126672266,
+        "mean_evals": 18394.0,
+        "throughput_evals_per_s": 122.63265793549327
+      },
+      {
+        "eval_cost_s": 0.0031622776601683794,
+        "mean_regret": 0.052972485234675286,
+        "std_regret": 0.14356951121886258,
+        "median_regret": 0.008764022126672266,
+        "mean_evals": 16371.0,
+        "throughput_evals_per_s": 109.14316691660079
+      },
+      {
+        "eval_cost_s": 0.004641588833612777,
+        "mean_regret": 0.052972485234675286,
+        "std_regret": 0.14356951121886258,
+        "median_regret": 0.008764022126672266,
+        "mean_evals": 14095.0,
+        "throughput_evals_per_s": 93.97093005899421
+      },
+      {
+        "eval_cost_s": 0.006812920690579608,
+        "mean_regret": 0.05283705197853747,
+        "std_regret": 0.14361857371065873,
+        "median_regret": 0.008658701356773602,
+        "mean_evals": 11706.0,
+        "throughput_evals_per_s": 78.04621788810617
+      },
+      {
+        "eval_cost_s": 0.01,
+        "mean_regret": 0.052965592494075536,
+        "std_regret": 0.14357189220706515,
+        "median_regret": 0.008658701356773602,
+        "mean_evals": 9374.0,
+        "throughput_evals_per_s": 62.5
+      },
+      {
+        "eval_cost_s": 0.01467799267622069,
+        "mean_regret": 0.05305252946424715,
+        "std_regret": 0.14354455069056096,
+        "median_regret": 0.009180323177803262,
+        "mean_evals": 7254.0,
+        "throughput_evals_per_s": 48.36059358653229
+      },
+      {
+        "eval_cost_s": 0.021544346900318822,
+        "mean_regret": 0.05257752807889268,
+        "std_regret": 0.14370806001561048,
+        "median_regret": 0.009180323177803262,
+        "mean_evals": 5445.0,
+        "throughput_evals_per_s": 36.30509024660974
+      },
+      {
+        "eval_cost_s": 0.03162277660168379,
+        "mean_regret": 0.05251613849138112,
+        "std_regret": 0.14349787520375457,
+        "median_regret": 0.009180323177803262,
+        "mean_evals": 3986.0,
+        "throughput_evals_per_s": 26.579643777680285
+      },
+      {
+        "eval_cost_s": 0.046415888336127774,
+        "mean_regret": 0.05124603631344685,
+        "std_regret": 0.14378636024414593,
+        "median_regret": 0.00845991078459496,
+        "mean_evals": 2861.0,
+        "throughput_evals_per_s": 19.078184721153484
+      },
+      {
+        "eval_cost_s": 0.06812920690579609,
+        "mean_regret": 0.050352696270117375,
+        "std_regret": 0.14481866496016882,
+        "median_regret": 0.0067508551112438475,
+        "mean_evals": 2023.0,
+        "throughput_evals_per_s": 13.48995951448404
+      },
+      {
+        "eval_cost_s": 0.1,
+        "mean_regret": 0.05073191104504623,
+        "std_regret": 0.1474959311947424,
+        "median_regret": 0.00477815421350658,
+        "mean_evals": 1415.0,
+        "throughput_evals_per_s": 9.433962264150942
+      },
+      {
+        "eval_cost_s": 0.1467799267622069,
+        "mean_regret": 0.05249598838025215,
+        "std_regret": 0.143974930888762,
+        "median_regret": 0.005824597266046672,
+        "mean_evals": 981.0,
+        "throughput_evals_per_s": 6.545362477862959
+      },
+      {
+        "eval_cost_s": 0.21544346900318823,
+        "mean_regret": 0.0561400465855788,
+        "std_regret": 0.1429356879669761,
+        "median_regret": 0.017793484146835903,
+        "mean_evals": 677.0,
+        "throughput_evals_per_s": 4.515825210386325
+      },
+      {
+        "eval_cost_s": 0.31622776601683794,
+        "mean_regret": 0.05652441463873519,
+        "std_regret": 0.1434096119607504,
+        "median_regret": 0.014221016406456344,
+        "mean_evals": 465.0,
+        "throughput_evals_per_s": 3.1033948823260165
+      },
+      {
+        "eval_cost_s": 0.46415888336127775,
+        "mean_regret": 0.05858111076489547,
+        "std_regret": 0.1477640289830205,
+        "median_regret": 0.009015990793719064,
+        "mean_evals": 319.0,
+        "throughput_evals_per_s": 2.126940562838592
+      },
+      {
+        "eval_cost_s": 0.6812920690579608,
+        "mean_regret": 0.054292859705927364,
+        "std_regret": 0.14256424134634024,
+        "median_regret": 0.008648581550635304,
+        "mean_evals": 218.0,
+        "throughput_evals_per_s": 1.4549855076469214
+      },
+      {
+        "eval_cost_s": 1.0,
+        "mean_regret": 0.10400869410181413,
+        "std_regret": 0.1661984582296758,
+        "median_regret": 0.04087616283241613,
+        "mean_evals": 149.0,
+        "throughput_evals_per_s": 0.9940357852882704
+      }
+    ]
+  },
+  "crossover": {
+    "found": true,
+    "crossover_eval_cost_s": 0.1217412367142285,
+    "grid_lo_idx": 18,
+    "grid_hi_idx": 19,
+    "grid_lo_eval_cost_s": 0.1,
+    "grid_hi_eval_cost_s": 0.1467799267622069,
+    "note": "interpolated in log10(eval_cost) at the regret-gap sign change"
+  },
+  "regret_snapshot": {
+    "cheap_eval_cost_s": 0.0001,
+    "expensive_eval_cost_s": 1.0,
+    "cheap": {
+      "random": 0.008284028035748958,
+      "sobol": 0.011229742139796162,
+      "sequential": 0.05350824872966864
+    },
+    "expensive": {
+      "random": 0.28369961086865086,
+      "sobol": 0.23028824501193024,
+      "sequential": 0.10400869410181413
+    }
+  },
+  "measured_timing_sanity": {
+    "random": {
+      "measured_ask_tell_s_per_point": 1.2882499941042624e-06,
+      "modeled_ask_tell_tax_s": 2e-06
+    },
+    "sobol": {
+      "measured_ask_tell_s_per_point": 0.00013454356249712873,
+      "modeled_ask_tell_tax_s": 3e-06
+    },
+    "sequential": {
+      "measured_ask_tell_s_per_point": 3.6167914950056e-06,
+      "modeled_ask_tell_tax_s": 0.006
+    }
+  }
+}

@@ -1,0 +1,531 @@
+<h1 id="sec:intro">Introduction</h1>
+<p>Hyperparameter search offers a menu of methods with a rough reputation ordering.
+Random search is the cheap baseline you are told you outgrow
+<span class="citation">[1]</span>; Bayesian and model-based sequential methods
+&mdash; the Tree-structured Parzen Estimator (TPE) <span class="citation">[2]</span>,
+CMA-ES <span class="citation">[3]</span> &mdash; are supposed to beat it by placing
+each point more carefully; multi-fidelity pruners like Hyperband and ASHA
+<span class="citation">[4, 5]</span> promise to go faster still. The natural question
+&mdash; &ldquo;which method is best?&rdquo; &mdash; invites an answer about the
+algorithms.</p>
+<p>That framing hides the variable that actually decides the winner. Every method
+spends a fixed wall-clock budget on two things: <em>deciding where to sample
+next</em> (the sampler's own compute) and <em>evaluating the sample</em> (running
+the objective, e.g. a backtest). Call the first the ask/tell tax and the second the
+eval cost. A method's search power is how many points it can place times how well it
+places them, and the point count over a budget <span class="math inline">B</span> is
+<span class="math inline">n_{\mathrm{evals}} \approx B/(\mathrm{tax}+\mathrm{eval\ cost})</span>.
+The tax is a roughly fixed number of seconds per suggestion, but its
+<em>significance</em> is set entirely by the eval cost it is divided against. When
+eval cost is tiny, the tax dominates the denominator and anything that inflates it
+&mdash; a surrogate, a kernel-density estimate, a covariance update &mdash; directly
+shrinks the number of points explored. When eval cost is large, the tax is a
+rounding error and smartness is nearly free.</p>
+<p>This paper is a controlled demonstration that the best <em>method</em> is selected
+by the eval <em>cost</em>, not by the algorithm's reputation. We take a seeded
+synthetic multimodal objective (a stand-in for a noisy backtest, with a known
+optimum so regret is well defined) and three samplers spanning the throughput
+<span class="math inline">\leftrightarrow</span> sample-efficiency axis: uniform
+random and scrambled Sobol (dumb, high-throughput) and a model-based sequential
+sampler (smart, sample-efficient, paying a real per-suggestion tax). We sweep the
+per-eval cost across four orders of magnitude under a fixed wall-clock budget and
+measure, from one seeded run: the throughput and eval count each method affords at
+each cost; the mean regret each achieves; the eval cost at which the smart sampler
+overtakes the best dumb one; and the monotone regime inversion between the cheap and
+expensive ends.</p>
+<h4 id="scope-and-honesty-constraints.">Scope and honesty constraints.</h4>
+<p>One constraint bounds every claim and we state it here in full. <em>The timing is
+modeled, not measured.</em> For each method we fix a per-suggestion ask/tell tax in
+seconds and we set a per-eval cost knob in seconds; the number of evaluations a fixed
+wall-clock budget affords is computed from them by
+<span class="math inline">n_{\mathrm{evals}}=\lfloor B/(\mathrm{tax}+\mathrm{eval\ cost})\rfloor</span>.
+No real clock is read to produce the reported curves, which is precisely why they are
+seed-stable and machine-independent. A single actually-measured <code>perf_counter</code>
+timing of each sampler's ask/tell path is recorded in the results as a labelled
+plausibility check, but it is non-load-bearing: it does not feed the crossover in any
+way. The modeled tax stands in for the real, in-loop Python KDE/covariance/pruner
+overhead that a smart sampler pays &mdash; overhead the accompanying blog measured
+directly as an <span class="math inline">18</span>&ndash;<span class="math inline">30\times</span>
+throughput hit. All numbers derive from one seeded run of one public harness
+(<code>scripts/run_all.py</code>), with the objective in <code>scripts/objective.py</code>
+and the samplers in <code>scripts/samplers.py</code>.</p>
+
+<h1 id="sec:setup">The objective, the samplers, and the ask/tell tax</h1>
+<h4 id="the-synthetic-objective.">The synthetic objective.</h4>
+<p>We optimize a deterministic, seeded, closed-form function over the unit square
+<span class="math inline">[0,1]^2</span> (dimension <span class="math inline">2</span>),
+designed to reward coverage-plus-placement the way a real search does. It is the sum
+of a broad quadratic bowl pulling toward the optimum, a <em>narrow</em> global
+Gaussian peak at a fixed known point <span class="math inline">x^\star=(0.62,0.41)</span>,
+and a lattice of eight deceptive Gaussian bumps that create genuine local traps
+strictly below the global peak:
+<span class="math display">\begin{equation}
+\label{eq:objective}
+f(x) = -A\,\lVert x-x^\star\rVert^2
+       + H\,e^{-\lVert x-x^\star\rVert^2/2\tau^2}
+       + \sum_{k=1}^{8} h_k\, e^{-\lVert x-c_k\rVert^2/2\sigma^2},
+\end{equation}</span> with <span class="math inline">A=1.2</span>,
+<span class="math inline">H=1.0</span>, <span class="math inline">\tau=0.05</span>,
+<span class="math inline">\sigma=0.08</span>. The peak is deliberately narrow
+(<span class="math inline">\tau=0.05</span>): localizing it is a needle-in-haystack
+task that raw breadth (millions of cheap points) solves but a handful of points can
+miss, and that narrowness is what makes the eval-cost crossover appear. Because
+<span class="math inline">x^\star</span> is known, the regret of the best-found point
+is a well-defined, honest quantity:
+<span class="math display">\begin{equation}
+\label{eq:regret}
+\mathrm{regret}(x_{\mathrm{best}}) = f(x^\star) - f(x_{\mathrm{best}}) \ge 0.
+\end{equation}</span> Each evaluation is a <em>noisy</em> observation,
+<span class="math inline">\mathrm{observe}(x)=f(x)+\varepsilon</span> with
+<span class="math inline">\varepsilon\sim\mathcal{N}(0,\,\mathrm{noise\_std}^2)</span>
+and <span class="math inline">\mathrm{noise\_std}=0.03</span>, the analogue of a single
+backtest being a noisy estimate of a strategy's edge. The noise is deterministic in
+the query point (hashed to a seed), so re-querying a point reproduces its value
+&mdash; keeping the whole experiment seed-stable &mdash; while nearby points get
+independent draws, so a sampler cannot denoise for free. We score the best point
+found by its <em>true</em> value <span class="math inline">f</span>, not by the lucky
+noisy observation that made us select it.</p>
+<h4 id="the-three-samplers.">The three samplers.</h4>
+<p>We compare methods spanning the throughput
+<span class="math inline">\leftrightarrow</span> sample-efficiency axis:</p>
+<ul>
+<li><p><strong>random</strong> &mdash; independent uniform draws, the
+Bergstra&ndash;Bengio baseline <span class="citation">[1]</span>: dumb, maximal
+throughput.</p></li>
+<li><p><strong>sobol</strong> &mdash; a scrambled Sobol / QMC sequence
+<span class="citation">[6, 7]</span>: dumb, but low-discrepancy, so better space
+coverage than uniform at the same count.</p></li>
+<li><p><strong>sequential</strong> &mdash; a model-based sampler: a Sobol warm-up for
+coverage, then contracting-Gaussian exploitation of the best observed basin (a
+CMA-ES-like contraction with occasional wide explore jumps to escape traps). It is
+genuinely sample-efficient and stands in for the TPE / CMA-ES / ASHA family
+<span class="citation">[2, 3, 5]</span>.</p></li>
+</ul>
+<h4 id="the-asktell-tax.">The ask/tell tax.</h4>
+<p>The dumb samplers emit a point in microseconds; the smart sampler pays
+milliseconds of per-suggestion bookkeeping (in a real TPE this is fitting
+kernel-density estimates on every <code>ask</code>, in CMA-ES a covariance update, in
+ASHA the pruner's rung accounting). We model this as a fixed per-suggestion tax in
+seconds: <span class="math inline">\mathrm{tax}=2\times10^{-6}</span> for random,
+<span class="math inline">3\times10^{-6}</span> for Sobol, and
+<span class="math inline">6\times10^{-3}</span> for the sequential sampler &mdash; a
+<span class="math inline">3000\times</span> ratio between smart and dumb. This tax is
+the entire mechanism of the crossover.</p>
+
+<h1 id="sec:timing">The timing model (modeled, machine-independent)</h1>
+<p>Every method spends a fixed wall-clock budget <span class="math inline">B</span>;
+each suggestion costs the tax plus the per-eval cost. The number of evaluations a
+method affords is therefore exactly
+<span class="math display">\begin{equation}
+\label{eq:nevals}
+n_{\mathrm{evals}}(m,\, c) = \left\lfloor \frac{B}{\mathrm{tax}_m + c} \right\rfloor,
+\qquad
+\mathrm{throughput}(m,\,c) = \frac{1}{\mathrm{tax}_m + c},
+\end{equation}</span> where <span class="math inline">c</span> is the per-eval cost and
+<span class="math inline">B=150</span> s. Equation&nbsp;(3) is the whole timing model.
+No wall clock is read: the reported curves are pure arithmetic over the two modeled
+quantities (tax and eval cost), which is why they reproduce bit-for-bit across
+machines and seeds. The two readings are the same fact, since
+<span class="math inline">\mathrm{throughput}=n_{\mathrm{evals}}/B</span> up to the
+floor's sub-unit slack.</p>
+<p>We stress the honesty boundary. The tax and the eval cost are <em>modeled</em>
+inputs, not measurements; <span class="math inline">n_{\mathrm{evals}}</span> is
+<em>computed</em>, not timed. The harness does record one genuinely measured quantity
+&mdash; a <code>perf_counter</code> timing of each sampler's ask/tell path over a
+fixed number of points &mdash; but it is a labelled plausibility check that plays no
+part in the crossover. Its only purpose is to confirm the modeled <em>ordering</em>
+is not absurd (the sequential sampler's per-suggestion path is real Python work, the
+dumb samplers' is near-free). The load-bearing timing is entirely Eq.&nbsp;(3), and
+the tax it uses stands in for the KDE/covariance/pruner overhead a real smart sampler
+pays in the loop.</p>
+
+<h1 id="sec:results">Results</h1>
+<p>All numbers below are from one seeded run (seed <span class="math inline">0</span>,
+Python 3.12.3, NumPy 2.5.1), sweeping <span class="math inline">25</span> per-eval
+costs logarithmically from <span class="math inline">10^{-4}</span> to
+<span class="math inline">10^{0}</span> s under a <span class="math inline">B=150</span> s
+budget, averaging <span class="math inline">12</span> seeds per cell.</p>
+<h4 id="throughput-and-evaluations-afforded.">Throughput and evaluations afforded.</h4>
+<p>Table&nbsp;1 reads the timing model at the two ends of the sweep. At the cheap eval
+cost the tax dominates the denominator: the dumb samplers run at
+<span class="math inline">\sim\!9{,}800</span> evals/s while the sequential sampler is
+throttled to <span class="math inline">164</span> evals/s, a
+<span class="math inline">59.8\times</span> throughput penalty, and over the same
+<span class="math inline">150</span> s budget the dumb samplers afford
+<span class="math inline">1.47</span> million evaluations against the sequential
+sampler's <span class="math inline">24{,}590</span> &mdash; a
+<span class="math inline">59.8\times</span> gap in raw coverage. At the expensive eval
+cost the tax vanishes into the denominator: all three methods run at
+<span class="math inline">\approx\!1</span> eval/s and afford
+<span class="math inline">149</span> evaluations each. The tax is fixed; only its
+significance moved.</p>
+<div id="tab:throughput">
+<table>
+<caption>Table 1. The timing model at the two ends of the sweep (seed
+<span class="math inline">0</span>, budget <span class="math inline">B=150</span> s).
+At the cheap eval (<span class="math inline">10^{-4}</span> s) the sequential
+sampler's ask/tell tax throttles its throughput
+<span class="math inline">59.8\times</span> and it affords
+<span class="math inline">59.8\times</span> fewer evaluations; at the expensive eval
+(<span class="math inline">10^{0}</span> s) the tax is negligible and all methods
+afford the same <span class="math inline">149</span> evaluations.</caption>
+<thead>
+<tr>
+<th style="text-align: left;">Method</th>
+<th style="text-align: right;">tax (s)</th>
+<th style="text-align: right;">throughput (ev/s), cheap</th>
+<th style="text-align: right;">evals, cheap</th>
+<th style="text-align: right;">throughput (ev/s), exp.</th>
+<th style="text-align: right;">evals, exp.</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">random</td>
+<td style="text-align: right;"><span class="math inline">2\times10^{-6}</span></td>
+<td style="text-align: right;"><span class="math inline">9{,}804</span></td>
+<td style="text-align: right;"><span class="math inline">1{,}470{,}588</span></td>
+<td style="text-align: right;"><span class="math inline">1.000</span></td>
+<td style="text-align: right;"><span class="math inline">149</span></td>
+</tr>
+<tr>
+<td style="text-align: left;">sobol</td>
+<td style="text-align: right;"><span class="math inline">3\times10^{-6}</span></td>
+<td style="text-align: right;"><span class="math inline">9{,}709</span></td>
+<td style="text-align: right;"><span class="math inline">1{,}456{,}310</span></td>
+<td style="text-align: right;"><span class="math inline">1.000</span></td>
+<td style="text-align: right;"><span class="math inline">149</span></td>
+</tr>
+<tr>
+<td style="text-align: left;">sequential</td>
+<td style="text-align: right;"><span class="math inline">6\times10^{-3}</span></td>
+<td style="text-align: right;"><span class="math inline">164</span></td>
+<td style="text-align: right;"><span class="math inline">24{,}590</span></td>
+<td style="text-align: right;"><span class="math inline">0.994</span></td>
+<td style="text-align: right;"><span class="math inline">149</span></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h4 id="regret-cheap-versus-expensive.">Regret: cheap versus expensive.</h4>
+<p>Table&nbsp;2 pairs the two ends with the mean regret each method reaches. In the
+cheap regime, breadth wins: uniform random reaches mean regret
+<span class="math inline">0.0083</span> and scrambled Sobol
+<span class="math inline">0.0112</span>, both far below the sequential sampler's
+<span class="math inline">0.0535</span> &mdash; the dumb samplers'
+<span class="math inline">1.47</span> million scattered points localize the narrow peak
+that the sequential sampler's <span class="math inline">24{,}590</span>
+carefully-placed points, throttled by the tax, cannot reliably reach. In the
+expensive regime the ordering inverts: with all methods pinned to
+<span class="math inline">149</span> evaluations, the sequential sampler's placement
+reaches mean regret <span class="math inline">0.104</span> while random balloons to
+<span class="math inline">0.284</span> and Sobol to <span class="math inline">0.230</span>.
+The same three algorithms, the same objective; only the eval cost changed, and the
+ranking flipped.</p>
+<div id="tab:regret">
+<table>
+<caption>Table 2. Regret at the two ends of the sweep (mean over
+<span class="math inline">12</span> seeds, seed <span class="math inline">0</span>).
+Cheap eval: the dumb high-throughput samplers win (lower regret) on breadth.
+Expensive eval: the smart sequential sampler wins on sample-efficiency. The best
+method in each regime is in bold.</caption>
+<thead>
+<tr>
+<th style="text-align: left;">Eval cost</th>
+<th style="text-align: right;">random</th>
+<th style="text-align: right;">sobol</th>
+<th style="text-align: right;">sequential</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">cheap (<span class="math inline">10^{-4}</span> s)</td>
+<td style="text-align: right;"><span class="math inline">\mathbf{0.0083}</span></td>
+<td style="text-align: right;"><span class="math inline">0.0112</span></td>
+<td style="text-align: right;"><span class="math inline">0.0535</span></td>
+</tr>
+<tr>
+<td style="text-align: left;">expensive (<span class="math inline">10^{0}</span> s)</td>
+<td style="text-align: right;"><span class="math inline">0.2837</span></td>
+<td style="text-align: right;"><span class="math inline">0.2303</span></td>
+<td style="text-align: right;"><span class="math inline">\mathbf{0.1040}</span></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h4 id="the-crossover-eval-cost.">The crossover eval-cost.</h4>
+<p>Sweeping the full <span class="math inline">25</span>-point grid, the sign of the
+regret gap (sequential minus the best dumb sampler) flips exactly once and stays
+flipped: dumb wins below, smart wins above. Interpolating in
+<span class="math inline">\log_{10}(\text{eval cost})</span> at the sign change
+locates the crossover at <span class="math inline">0.1217</span> s/eval, bracketed by
+the grid points <span class="math inline">0.10</span> s/eval (last dumb win) and
+<span class="math inline">0.1468</span> s/eval (first smart win). Table&nbsp;3 records
+it. This is the operational payoff: measure how long one evaluation of your objective
+takes; below <span class="math inline">\sim\!0.12</span> s buy throughput (random /
+Sobol), above it buy sample-efficiency (the smart sampler).</p>
+<div id="tab:crossover">
+<table>
+<caption>Table 3. The crossover eval-cost (seed <span class="math inline">0</span>):
+the per-eval cost at which the smart sampler's mean regret overtakes the best dumb
+sampler's and stays ahead, interpolated in
+<span class="math inline">\log_{10}(\text{eval cost})</span> at the regret-gap sign
+change.</caption>
+<thead>
+<tr>
+<th style="text-align: left;">Quantity</th>
+<th style="text-align: right;">Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">crossover eval-cost (interpolated)</td>
+<td style="text-align: right;"><span class="math inline">0.1217</span> s/eval</td>
+</tr>
+<tr>
+<td style="text-align: left;">bracket, last dumb-win grid point</td>
+<td style="text-align: right;"><span class="math inline">0.1000</span> s/eval</td>
+</tr>
+<tr>
+<td style="text-align: left;">bracket, first smart-win grid point</td>
+<td style="text-align: right;"><span class="math inline">0.1468</span> s/eval</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h4 id="the-monotone-regime-inversion.">The monotone regime inversion.</h4>
+<p>The two endpoints are not a fluke of the extremes; the gap closes monotonically as
+eval cost rises. Table&nbsp;4 traces the sequential sampler against the best dumb
+sampler across a representative slice of the grid. At
+<span class="math inline">10^{-4}</span> s the dumb best is
+<span class="math inline">0.0083</span> and smart is <span class="math inline">0.0535</span>
+(dumb ahead by a wide margin); the gap narrows through the
+<span class="math inline">10^{-2}</span> decade; the two curves cross near
+<span class="math inline">0.12</span> s/eval; and by <span class="math inline">10^{0}</span> s
+smart is <span class="math inline">0.104</span> against a dumb best of
+<span class="math inline">0.230</span> (smart ahead). The inversion is a single,
+monotone hand-off, not a noisy tie.</p>
+<div id="tab:inversion">
+<table>
+<caption>Table 4. The regime inversion across eval cost (mean regret over
+<span class="math inline">12</span> seeds, seed <span class="math inline">0</span>).
+&ldquo;dumb best&rdquo; is the smaller of random and Sobol at that cost. The sign of
+(sequential <span class="math inline">-</span> dumb best) is positive (dumb wins) at
+low cost and negative (smart wins) at high cost, flipping once near the crossover at
+<span class="math inline">0.122</span> s/eval.</caption>
+<thead>
+<tr>
+<th style="text-align: right;">Eval cost (s)</th>
+<th style="text-align: right;">dumb best</th>
+<th style="text-align: right;">sequential</th>
+<th style="text-align: right;">sequential <span class="math inline">-</span> dumb best</th>
+<th style="text-align: left;">winner</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;"><span class="math inline">1\times10^{-4}</span></td>
+<td style="text-align: right;"><span class="math inline">0.0083</span></td>
+<td style="text-align: right;"><span class="math inline">0.0535</span></td>
+<td style="text-align: right;"><span class="math inline">+0.0452</span></td>
+<td style="text-align: left;">dumb</td>
+</tr>
+<tr>
+<td style="text-align: right;"><span class="math inline">1\times10^{-3}</span></td>
+<td style="text-align: right;"><span class="math inline">0.0092</span></td>
+<td style="text-align: right;"><span class="math inline">0.0538</span></td>
+<td style="text-align: right;"><span class="math inline">+0.0446</span></td>
+<td style="text-align: left;">dumb</td>
+</tr>
+<tr>
+<td style="text-align: right;"><span class="math inline">1\times10^{-2}</span></td>
+<td style="text-align: right;"><span class="math inline">0.0101</span></td>
+<td style="text-align: right;"><span class="math inline">0.0530</span></td>
+<td style="text-align: right;"><span class="math inline">+0.0428</span></td>
+<td style="text-align: left;">dumb</td>
+</tr>
+<tr>
+<td style="text-align: right;"><span class="math inline">1\times10^{-1}</span></td>
+<td style="text-align: right;"><span class="math inline">0.0413</span></td>
+<td style="text-align: right;"><span class="math inline">0.0507</span></td>
+<td style="text-align: right;"><span class="math inline">+0.0095</span></td>
+<td style="text-align: left;">dumb</td>
+</tr>
+<tr>
+<td style="text-align: right;"><span class="math inline">1\times10^{0}</span></td>
+<td style="text-align: right;"><span class="math inline">0.2303</span></td>
+<td style="text-align: right;"><span class="math inline">0.1040</span></td>
+<td style="text-align: right;"><span class="math inline">-0.1263</span></td>
+<td style="text-align: left;">smart</td>
+</tr>
+</tbody>
+</table>
+</div>
+
+<h1 id="sec:discussion">Discussion</h1>
+<h4 id="throughput-and-sample-efficiency-are-two-knobs.">Throughput and sample-efficiency are two knobs, and the eval cost sets which one pays.</h4>
+<p>The dumb samplers maximize the number of points at the expense of their placement;
+the smart sampler maximizes placement at the expense of the count. Neither is
+universally better. Equation&nbsp;(3) makes the trade-off explicit: the tax and the
+eval cost sit in the same denominator, so shrinking the eval cost magnifies the tax
+and shrinking the tax is worth exactly as much as the eval cost is large. In the cheap
+regime the sequential sampler spends the overwhelming majority of its budget inside
+its own ask/tell machinery and only a sliver actually evaluating; a scrambled Sobol
+stream spends all of it evaluating. When looking is cheap, looking wins.</p>
+<h4 id="the-reputation-ordering-is-the-wrong-axis.">The reputation ordering is the wrong axis.</h4>
+<p>&ldquo;Random is a baseline you outgrow&rdquo; <span class="citation">[1]</span> and
+&ldquo;model-based methods place points better&rdquo; <span class="citation">[2, 3]</span>
+are both true statements about placement quality per point, and both are silent on the
+variable that decides the outcome under a wall-clock budget. Our sequential sampler
+<em>is</em> more sample-efficient &mdash; at equal evaluation count it reaches lower
+regret &mdash; and it still loses decisively in the cheap regime, because equal
+evaluation count is exactly what the tax denies it. The right question is never
+&ldquo;which sampler places <span class="math inline">k</span> points best&rdquo; but
+&ldquo;how many points does each afford, and how well-placed, once the tax is
+charged.&rdquo;</p>
+<h4 id="a-decision-rule.">A decision rule.</h4>
+<p>The rule needs one number: time a single evaluation of your objective. Below the
+crossover (<span class="math inline">\sim\!0.12</span> s/eval here) the tax on a smart
+sampler costs you an order of magnitude in point count for placement a near-free eval
+does not reward &mdash; use random or scrambled Sobol and spend the saved effort
+widening the search. Above it the tax is a rounding error &mdash; use the
+sample-efficient method and let it place its few, expensive points well. The exact
+crossover is objective-specific (it depends on the tax magnitude and the landscape),
+but the <em>existence</em> of a finite crossover, and the monotone inversion around
+it, are the general facts.</p>
+
+<h1 id="sec:limitations">Limitations</h1>
+<ul>
+<li><p><strong>Modeled timing, not measured.</strong> The per-method ask/tell tax and
+the per-eval cost are fixed modeled seconds, and
+<span class="math inline">n_{\mathrm{evals}}</span> is computed from Eq.&nbsp;(3), not
+read from a clock. This is what makes the results seed-stable and machine-independent,
+but it means the reported throughputs and eval counts are consequences of the modeled
+tax, not observations of a particular implementation. The modeled tax stands in for
+the real in-loop KDE/covariance/pruner overhead of a smart sampler; the recorded
+<code>perf_counter</code> sanity check confirms only that the modeled ordering is
+plausible and is explicitly non-load-bearing. A different implementation, with a
+different tax, moves the crossover; the mechanism &mdash; a finite crossover set by
+the tax/eval-cost ratio &mdash; does not.</p></li>
+<li><p><strong>One synthetic objective.</strong> The numbers are specific to a single
+seeded multimodal function on <span class="math inline">[0,1]^2</span> with a narrow
+global peak, deceptive bumps, and observation noise <span class="math inline">0.03</span>.
+The magnitudes (the exact crossover, the regret levels) are tied to that landscape and
+to the tax values; a smoother objective, a wider peak, or a lower noise level moves
+them. The qualitative structure &mdash; dumb wins cheap, smart wins expensive, a
+finite crossover between &mdash; is what generalizes.</p></li>
+<li><p><strong>A stand-in sequential sampler.</strong> Our smart sampler is a compact
+Sobol-warm-up-plus-contracting-Gaussian model, not a full TPE, CMA-ES, or ASHA
+implementation. It captures the two properties that matter here &mdash; genuine
+sample-efficiency and a real per-suggestion tax &mdash; but its exact regret curve is
+not a benchmark of any named library. The blog this accompanies measures the tax on
+real TPE/CMA-ES/ASHA implementations directly.</p></li>
+<li><p><strong>Regret, not out-of-sample edge.</strong> We measure optimization regret
+against a known optimum, which is the right quantity for &ldquo;which method searches
+best.&rdquo; It is deliberately <em>not</em> a claim that the found optimum survives
+out-of-sample; on a real backtest the winner of any large search must still be
+deflated for multiple testing before it is believed. Search quality and tradability
+are separate instruments.</p></li>
+</ul>
+
+<h1 id="sec:conclusion">Conclusion</h1>
+<p>The best hyperparameter search method is not a property of the algorithm; it is
+selected by the cost of one evaluation. A smart sequential sampler pays a fixed
+per-suggestion ask/tell tax that a dumb sampler does not, and under a fixed
+wall-clock budget that tax is divided against the eval cost:
+<span class="math inline">n_{\mathrm{evals}}=\lfloor B/(\mathrm{tax}+\mathrm{eval\ cost})\rfloor</span>.
+When one evaluation is cheap (<span class="math inline">10^{-4}</span> s), the tax
+throttles the smart sampler's throughput <span class="math inline">59.8\times</span>
+(<span class="math inline">164</span> vs <span class="math inline">9{,}804</span> evals/s)
+so it affords only <span class="math inline">24{,}590</span> evaluations against the
+dumb samplers' <span class="math inline">1.47</span> million, and breadth wins: mean
+regret <span class="math inline">0.0083</span> (random) and
+<span class="math inline">0.0112</span> (Sobol) beat the sequential sampler's
+<span class="math inline">0.0535</span>. When one evaluation is expensive
+(<span class="math inline">10^{0}</span> s), the tax is a rounding error, all methods
+afford <span class="math inline">149</span> evaluations, and placement wins: mean
+regret <span class="math inline">0.104</span> (sequential) beats
+<span class="math inline">0.284</span> (random) and <span class="math inline">0.230</span>
+(Sobol). The ranking inverts monotonically, and the finite crossover sits at
+<span class="math inline">0.122</span> s/eval, bracketed by
+<span class="math inline">0.10</span> and <span class="math inline">0.147</span> s/eval.
+The timing is modeled and we say so plainly: the tax and eval cost are fixed seconds,
+<span class="math inline">n_{\mathrm{evals}}</span> is arithmetic over them, and the
+one measured <code>perf_counter</code> check is a non-load-bearing plausibility note.
+The practical rule is one measurement: time a single evaluation, and if it is cheaper
+than the crossover buy throughput, otherwise buy sample-efficiency. There is no single
+best optimizer &mdash; there is a regime, and a cost that selects it.</p>
+<h4 id="reproducibility.">Reproducibility.</h4>
+<p>All numbers derive from one seeded run. <code>scripts/run_all.py</code> regenerates
+<code>results/results.json</code> from seed <span class="math inline">0</span> (Python
+3.12.3, NumPy 2.5.1) deterministically; the objective is in
+<code>scripts/objective.py</code> and the three samplers in
+<code>scripts/samplers.py</code>. The timing model is Eq.&nbsp;(3)
+(<code>run_all.affordable_evals</code>); the crossover locator is
+<code>run_all.find_crossover</code>. <code>tests/</code> contains deterministic
+invariant tests for the objective (known optimum, seed-stable noise), the samplers
+(coverage, the tax ordering), the timing arithmetic, and the regime inversion.</p>
+
+<h1 id="references">References</h1>
+<div id="refs" class="references csl-bib-body" data-entry-spacing="1" role="list">
+<div id="ref-bergstra2012random" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[1] </div><div class="csl-right-inline">James Bergstra
+and Yoshua Bengio. Random search for hyper-parameter optimization. <em>Journal of
+Machine Learning Research</em>, 13:281&ndash;305, 2012. The baseline result that
+random search is a strong, cheap hyperparameter search method; the &ldquo;dumb&rdquo;
+sampler of this study.</div>
+</div>
+<div id="ref-bergstra2011tpe" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[2] </div><div class="csl-right-inline">James Bergstra,
+R&eacute;mi Bardenet, Yoshua Bengio, and Bal&aacute;zs K&eacute;gl. Algorithms for
+hyper-parameter optimization. In <em>Advances in Neural Information Processing Systems
+(NeurIPS)</em>, volume 24, pages 2546&ndash;2554, 2011. The Tree-structured Parzen
+Estimator (TPE): a model-based sequential sampler whose per-suggestion KDE bookkeeping
+is the &ldquo;ask/tell tax&rdquo; the sequential sampler here stands in for.</div>
+</div>
+<div id="ref-hansen2016cmaes" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[3] </div><div class="csl-right-inline">Nikolaus Hansen.
+The CMA evolution strategy: A tutorial. <em>arXiv preprint arXiv:1604.00772</em>,
+2016. Covariance Matrix Adaptation Evolution Strategy: a sample-efficient sequential
+optimizer that updates and samples from a covariance matrix per generation &mdash; the
+archetype of a &ldquo;smart&rdquo; sampler that pays per-suggestion compute.</div>
+</div>
+<div id="ref-li2018hyperband" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[4] </div><div class="csl-right-inline">Lisha Li, Kevin
+Jamieson, Giulia DeSalvo, Afshin Rostamizadeh, and Ameet Talwalkar. Hyperband: A novel
+bandit-based approach to hyperparameter optimization. <em>Journal of Machine Learning
+Research</em>, 18(185):1&ndash;52, 2018. Multi-fidelity search via successive halving;
+the resource-budget framing that motivates asking whether smart search is worth its
+overhead at a given per-eval cost.</div>
+</div>
+<div id="ref-li2020asha" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[5] </div><div class="csl-right-inline">Liam Li, Kevin
+Jamieson, Afshin Rostamizadeh, Ekaterina Gonina, Jonathan Ben-tzur, Moritz Hardt,
+Benjamin Recht, and Ameet Talwalkar. A system for massively parallel hyperparameter
+tuning. In <em>Proceedings of Machine Learning and Systems (MLSys)</em>, volume 2,
+pages 230&ndash;246, 2020. ASHA (Asynchronous Successive Halving): the multi-fidelity
+pruner whose promotion/rung bookkeeping is another instance of the ask/tell tax.</div>
+</div>
+<div id="ref-sobol1967distribution" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[6] </div><div class="csl-right-inline">Ilya M. Sobol'. On
+the distribution of points in a cube and the approximate evaluation of integrals.
+<em>USSR Computational Mathematics and Mathematical Physics</em>, 7(4):86&ndash;112,
+1967. doi: <a href="https://doi.org/10.1016/0041-5553(67)90144-9">10.1016/0041-5553(67)90144-9</a>.
+The Sobol' low-discrepancy sequence: the quasi-Monte-Carlo &ldquo;dumb but
+well-spread&rdquo; sampler used here.</div>
+</div>
+<div id="ref-owen1998scrambling" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[7] </div><div class="csl-right-inline">Art B. Owen.
+Scrambling Sobol' and Niederreiter&ndash;Xing points. <em>Journal of Complexity</em>,
+14(4):466&ndash;489, 1998. doi: <a href="https://doi.org/10.1006/jcom.1998.0487">10.1006/jcom.1998.0487</a>.
+Randomized (scrambled) QMC: the seed-dependent digital scramble that decorrelates the
+raw Sobol' sequence, as used by the scrambled-Sobol sampler here.</div>
+</div>
+<div id="ref-harris2020numpy" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[8] </div><div class="csl-right-inline">Charles R. Harris,
+K. Jarrod Millman, St&eacute;fan J. van der Walt, and others. Array programming with
+NumPy. <em>Nature</em>, 585:357&ndash;362, 2020. doi: <a href="https://doi.org/10.1038/s41586-020-2649-2">10.1038/s41586-020-2649-2</a>.
+The deterministic, seeded array arithmetic the synthetic objective, samplers, and
+timing model are built on.</div>
+</div>
+</div>

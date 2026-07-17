@@ -1,0 +1,112 @@
+% refs.bib
+% References for "Choose the Search Method by the Cost of One Evaluation:
+% A Reproducible Throughput-vs-Sample-Efficiency Crossover."
+% The random-search / multi-fidelity / QMC entries are the canonical
+% references for the methods being compared (uniform random, TPE, CMA-ES,
+% ASHA, scrambled Sobol/QMC). NumPy provides the deterministic arithmetic
+% the synthetic harness is built on. Only cited works are listed.
+
+@article{bergstra2012random,
+  author  = {Bergstra, James and Bengio, Yoshua},
+  title   = {Random Search for Hyper-Parameter Optimization},
+  journal = {Journal of Machine Learning Research},
+  year    = {2012},
+  volume  = {13},
+  pages   = {281--305},
+  note    = {The baseline result that random search is a strong, cheap
+             hyperparameter search method; the "dumb" sampler of this study.}
+}
+
+@inproceedings{bergstra2011tpe,
+  author    = {Bergstra, James and Bardenet, R{\'e}mi and Bengio, Yoshua and
+               K{\'e}gl, Bal{\'a}zs},
+  title     = {Algorithms for Hyper-Parameter Optimization},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  year      = {2011},
+  volume    = {24},
+  pages     = {2546--2554},
+  note      = {The Tree-structured Parzen Estimator (TPE): a model-based
+               sequential sampler whose per-suggestion KDE bookkeeping is the
+               "ask/tell tax" the sequential sampler here stands in for.}
+}
+
+@article{hansen2016cmaes,
+  author  = {Hansen, Nikolaus},
+  title   = {The {CMA} Evolution Strategy: A Tutorial},
+  journal = {arXiv preprint arXiv:1604.00772},
+  year    = {2016},
+  note    = {Covariance Matrix Adaptation Evolution Strategy: a sample-efficient
+             sequential optimizer that updates and samples from a covariance
+             matrix per generation -- the archetype of a "smart" sampler that
+             pays per-suggestion compute.}
+}
+
+@article{li2018hyperband,
+  author  = {Li, Lisha and Jamieson, Kevin and DeSalvo, Giulia and
+             Rostamizadeh, Afshin and Talwalkar, Ameet},
+  title   = {Hyperband: A Novel Bandit-Based Approach to Hyperparameter
+             Optimization},
+  journal = {Journal of Machine Learning Research},
+  year    = {2018},
+  volume  = {18},
+  number  = {185},
+  pages   = {1--52},
+  note    = {Multi-fidelity search via successive halving; the resource-budget
+             framing that motivates asking whether smart search is worth its
+             overhead at a given per-eval cost.}
+}
+
+@inproceedings{li2020asha,
+  author    = {Li, Liam and Jamieson, Kevin and Rostamizadeh, Afshin and
+               Gonina, Ekaterina and Ben-tzur, Jonathan and Hardt, Moritz and
+               Recht, Benjamin and Talwalkar, Ameet},
+  title     = {A System for Massively Parallel Hyperparameter Tuning},
+  booktitle = {Proceedings of Machine Learning and Systems (MLSys)},
+  year      = {2020},
+  volume    = {2},
+  pages     = {230--246},
+  note      = {ASHA (Asynchronous Successive Halving): the multi-fidelity
+               pruner whose promotion/rung bookkeeping is another instance of
+               the ask/tell tax.}
+}
+
+@article{sobol1967distribution,
+  author  = {Sobol', Ilya M.},
+  title   = {On the Distribution of Points in a Cube and the Approximate
+             Evaluation of Integrals},
+  journal = {USSR Computational Mathematics and Mathematical Physics},
+  year    = {1967},
+  volume  = {7},
+  number  = {4},
+  pages   = {86--112},
+  doi     = {10.1016/0041-5553(67)90144-9},
+  note    = {The Sobol' low-discrepancy sequence: the quasi-Monte-Carlo
+             "dumb but well-spread" sampler used here.}
+}
+
+@article{owen1998scrambling,
+  author  = {Owen, Art B.},
+  title   = {Scrambling {Sobol'} and {Niederreiter--Xing} Points},
+  journal = {Journal of Complexity},
+  year    = {1998},
+  volume  = {14},
+  number  = {4},
+  pages   = {466--489},
+  doi     = {10.1006/jcom.1998.0487},
+  note    = {Randomized (scrambled) QMC: the seed-dependent digital scramble
+             that decorrelates the raw Sobol' sequence, as used by the
+             scrambled-Sobol sampler here.}
+}
+
+@article{harris2020numpy,
+  author  = {Harris, Charles R. and Millman, K. Jarrod and
+             van der Walt, St{\'e}fan J. and others},
+  title   = {Array Programming with {NumPy}},
+  journal = {Nature},
+  year    = {2020},
+  volume  = {585},
+  pages   = {357--362},
+  doi     = {10.1038/s41586-020-2649-2},
+  note    = {The deterministic, seeded array arithmetic the synthetic
+             objective, samplers, and timing model are built on.}
+}
